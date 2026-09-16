@@ -199,6 +199,15 @@ func (m *OS) ToggleFocusFollowsMouse() {
 	m.persistSettings()
 }
 
+// tilingSchemeConfigValue returns the configured [startup] tiling scheme for
+// the settings row, showing the app's default when none is set.
+func (m *OS) tilingSchemeConfigValue() string {
+	if m.UserConfig != nil && m.UserConfig.Startup.TilingScheme != "" {
+		return m.UserConfig.Startup.TilingScheme
+	}
+	return config.TilingSchemeSpiral
+}
+
 // tapeAutorunConfigValue returns the configured [tape] autorun mode (not the
 // TUIOS_TAPE_AUTORUN env override), for the settings row.
 func (m *OS) tapeAutorunConfigValue() string {
@@ -663,6 +672,22 @@ func (m *OS) settingsCategories() []settingsCategory {
 				func(m *OS, v bool) {
 					m.setStartup(func(s *config.StartupConfig) { s.StartInTerminalMode = v })
 				}),
+			{
+				Label:   "Tiling scheme",
+				Desc:    "Where tiling puts the next pane; columns keeps equal-width columns (ultrawide)",
+				Control: controlEnum,
+				Options: config.TilingSchemes,
+				value:   func(m *OS) string { return m.tilingSchemeConfigValue() },
+				adjust: func(m *OS, dir int) {
+					next := cycleEnum(config.TilingSchemes, m.tilingSchemeConfigValue(), dir)
+					m.setStartup(func(s *config.StartupConfig) { s.TilingScheme = next })
+					// Unlike the launch-only rows above this one, the scheme is
+					// consulted on every insert, so it can take effect now.
+					for _, tree := range m.WorkspaceTrees {
+						m.adoptConfiguredScheme(tree)
+					}
+				},
+			},
 		},
 	}
 

@@ -357,6 +357,8 @@ func TestAutoScheme_String(t *testing.T) {
 		{SchemeLongestSide, "longest_side"},
 		{SchemeAlternate, "alternate"},
 		{SchemeSpiral, "spiral"},
+		{SchemeSmartSplit, "smart_split"},
+		{SchemeColumns, "columns"},
 	}
 
 	for _, tt := range tests {
@@ -376,6 +378,8 @@ func TestParseAutoScheme(t *testing.T) {
 		{"alternate", SchemeAlternate},
 		{"spiral", SchemeSpiral},
 		{"longest_side", SchemeLongestSide},
+		{"smart_split", SchemeSmartSplit},
+		{"columns", SchemeColumns},
 		{"invalid", SchemeLongestSide}, // Default
 		{"", SchemeLongestSide},        // Default
 	}

@@ -50,6 +50,13 @@ const (
 	// width > height*2 -> vertical (side by side), height > width -> horizontal (stacked),
 	// otherwise alternates based on split depth.
 	SchemeSmartSplit
+	// SchemeColumns lays every auto-inserted window out as a new full-height
+	// column and keeps all columns the same width. It is the ultrawide scheme:
+	// the tree only ever grows sideways on its own, and the vertical ratios are
+	// recomputed after every insert and remove so N columns each get 1/N of the
+	// width. A forced top/bottom split (ctrl+b -) still stacks inside a column,
+	// and a stacked pane does not make its column any wider.
+	SchemeColumns
 )
 
 // String returns a string representation of the auto scheme
@@ -63,6 +70,8 @@ func (s AutoScheme) String() string {
 		return "spiral"
 	case SchemeSmartSplit:
 		return "smart_split"
+	case SchemeColumns:
+		return "columns"
 	default:
 		return "unknown"
 	}
@@ -77,6 +86,8 @@ func ParseAutoScheme(s string) AutoScheme {
 		return SchemeSpiral
 	case "smart_split":
 		return SchemeSmartSplit
+	case "columns":
+		return SchemeColumns
 	default:
 		return SchemeLongestSide
 	}
@@ -240,6 +251,20 @@ func (t *BSPTree) InsertWindow(windowID int, focusedWindowID int, direction Spli
 		return
 	}
 
+	// A column scheme auto-insert is not a split of any one window: the new
+	// pane is a column beside everything already on screen, so it joins at the
+	// root rather than inside whichever leaf happened to be the target. Splitting
+	// the target instead would put the new pane inside that pane's column, and
+	// when the target was the bottom half of a ctrl+b - stack the "column" would
+	// only be half the screen tall. An explicit direction is still a split of
+	// the target, as the caller asked.
+	if direction == SplitNone && t.AutoScheme == SchemeColumns {
+		t.appendColumn(newLeaf)
+		t.WindowToNode[windowID] = newLeaf
+		t.EqualizeColumns()
+		return
+	}
+
 	// Find the node to split
 	targetNode := t.WindowToNode[focusedWindowID]
 	if targetNode == nil {
@@ -285,6 +310,13 @@ func (t *BSPTree) InsertWindow(windowID int, focusedWindowID int, direction Spli
 	// Update window-to-node mapping
 	t.WindowToNode[targetNode.WindowID] = oldLeaf
 	t.WindowToNode[windowID] = newLeaf
+	t.equalizeColumnsIfScheme()
+}
+
+// appendColumn makes leaf the rightmost column of the tree by wrapping the
+// current root in a vertical split. The tree must not be empty.
+func (t *BSPTree) appendColumn(leaf *TileNode) {
+	t.Root = NewInternalNode(SplitVertical, t.DefaultRatio, t.Root, leaf)
 }
 
 // InsertWindowWithPreselection adds a new window using preselection direction.
@@ -361,6 +393,7 @@ func (t *BSPTree) InsertWindowWithPreselection(windowID int, focusedWindowID int
 	// Update mappings
 	t.WindowToNode[targetNode.WindowID] = oldLeaf
 	t.WindowToNode[windowID] = newLeaf
+	t.equalizeColumnsIfScheme()
 }
 
 // RemoveWindow removes a window from the tree and collapses the tree structure.
@@ -398,6 +431,7 @@ func (t *BSPTree) RemoveWindow(windowID int) {
 			grandparent.Right = sibling
 		}
 	}
+	t.equalizeColumnsIfScheme()
 }
 
 // ApplyLayout calculates positions for all windows in the tree.
@@ -875,6 +909,11 @@ func (t *BSPTree) determineAutoSplit(targetNode *TileNode, bounds Rect, gap int)
 		}
 		return SplitHorizontal
 
+	case SchemeColumns:
+		// InsertWindow appends a column before it ever asks, so this only
+		// answers callers that split a specific target.
+		return SplitVertical
+
 	default:
 		return SplitVertical
 	}
@@ -941,9 +980,56 @@ func (t *BSPTree) SwapWindows(windowID1, windowID2 int) {
 	t.WindowToNode[windowID2] = node1
 }
 
-// EqualizeRatios sets all split ratios to 0.5
+// EqualizeRatios sets all split ratios to 0.5. Under SchemeColumns that
+// would hand a chain of three columns 50/25/25, so there it equalizes the
+// columns instead; see EqualizeColumns.
 func (t *BSPTree) EqualizeRatios() {
+	if t.AutoScheme == SchemeColumns {
+		t.EqualizeColumns()
+		return
+	}
 	equalizeRatiosRecursive(t.Root)
+}
+
+// EqualizeColumns gives every column the same width. A BSP tree has no flat
+// list of columns, only nested vertical splits, so each vertical node's ratio
+// is set to the share of columns under its left child: a root over columns
+// [[a|b]|c] gets 2/3, and the inner split 1/2, which comes out to thirds on
+// screen. Horizontal and stacked ratios are left alone, so a ctrl+b - stack
+// inside a column keeps whatever heights the user gave it.
+//
+// The ratio ignores the separator gap, so with a gap the columns can differ by
+// a cell; folding the gap in would tie the ratio to a specific width and drift
+// on resize anyway.
+func (t *BSPTree) EqualizeColumns() {
+	equalizeColumnsRecursive(t.Root)
+}
+
+// equalizeColumnsIfScheme is the structural-change hook: every insert and
+// remove calls it so that under SchemeColumns the columns are always equal
+// without each caller having to know.
+func (t *BSPTree) equalizeColumnsIfScheme() {
+	if t.AutoScheme == SchemeColumns {
+		t.EqualizeColumns()
+	}
+}
+
+func equalizeColumnsRecursive(node *TileNode) int {
+	if node == nil {
+		return 0
+	}
+	if node.IsLeaf() {
+		return 1
+	}
+	left := equalizeColumnsRecursive(node.Left)
+	right := equalizeColumnsRecursive(node.Right)
+	if node.SplitType != SplitVertical {
+		// Top/bottom children share the same horizontal extent: the wider
+		// side is how many columns this subtree spans.
+		return max(left, right)
+	}
+	node.SplitRatio = float64(left) / float64(left+right)
+	return left + right
 }
 
 func equalizeRatiosRecursive(node *TileNode) {
@@ -1026,6 +1112,10 @@ func (t *BSPTree) GetAllWindowIDs() []int {
 func (t *BSPTree) GetNextSplitDirection() string {
 	if t == nil {
 		return "V" // Default to vertical for empty tree
+	}
+
+	if t.AutoScheme == SchemeColumns {
+		return "V" // Every auto-insert is a new column
 	}
 
 	if t.AutoScheme == SchemeSpiral {
@@ -1133,7 +1223,7 @@ type SerializedNode struct {
 // SerializedBSPTree represents a BSP tree in a serializable format
 type SerializedBSPTree struct {
 	Root         *SerializedNode `json:"root,omitempty"`
-	AutoScheme   int             `json:"auto_scheme"` // 0=longest_side, 1=alternate, 2=spiral
+	AutoScheme   int             `json:"auto_scheme"` // 0=longest_side, 1=alternate, 2=spiral, 3=smart_split, 4=columns
 	DefaultRatio float64         `json:"default_ratio"`
 }
 

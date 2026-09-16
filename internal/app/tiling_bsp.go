@@ -20,8 +20,9 @@ func (m *OS) GetOrCreateBSPTree() *layout.BSPTree {
 	tree, exists := m.WorkspaceTrees[m.CurrentWorkspace]
 	if !exists || tree == nil {
 		tree = layout.NewBSPTree()
-		// Use SchemeSpiral as default if TilingScheme not set
-		if m.TilingScheme == layout.SchemeLongestSide {
+		if scheme, ok := m.configuredTilingScheme(); ok {
+			tree.AutoScheme = scheme
+		} else if m.TilingScheme == layout.SchemeLongestSide {
 			// SchemeLongestSide is the zero value, which means it wasn't explicitly set
 			// Default to SchemeSpiral for balanced alternating splits
 			tree.AutoScheme = layout.SchemeSpiral
@@ -33,6 +34,32 @@ func (m *OS) GetOrCreateBSPTree() *layout.BSPTree {
 	}
 
 	return tree
+}
+
+// configuredTilingScheme returns the scheme named by startup.tiling_scheme,
+// and whether one was named at all. It is the user's standing preference, so
+// it wins over the scheme a tree was created with: a restored or daemon-synced
+// tree adopts it too (see adoptConfiguredScheme), otherwise changing the
+// config would only ever apply to workspaces that had never held a window.
+// Unset leaves both new and restored trees to the existing defaults.
+func (m *OS) configuredTilingScheme() (layout.AutoScheme, bool) {
+	if m.UserConfig == nil || m.UserConfig.Startup.TilingScheme == "" {
+		return layout.SchemeLongestSide, false
+	}
+	return layout.ParseAutoScheme(m.UserConfig.Startup.TilingScheme), true
+}
+
+// adoptConfiguredScheme applies the configured tiling scheme, if any, to a
+// tree that arrived from a session file or a daemon sync. Its ratios are left
+// alone: a columns tree is re-equalized on the next insert or remove, which is
+// when the user expects the columns to move.
+func (m *OS) adoptConfiguredScheme(tree *layout.BSPTree) {
+	if tree == nil {
+		return
+	}
+	if scheme, ok := m.configuredTilingScheme(); ok {
+		tree.AutoScheme = scheme
+	}
 }
 
 // GetBSPBounds returns the bounds for BSP layout calculation

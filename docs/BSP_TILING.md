@@ -58,6 +58,33 @@ When tiling is enabled, TUIOS automatically positions new windows:
 
 This spiral layout balances screen space naturally as you add windows.
 
+### Tiling Schemes
+
+The spiral is one of several schemes that decide where an auto-tiled window
+goes. Set `tiling_scheme` in the `[startup]` section of your config (or change
+it live from the settings page, `Ctrl+B ,` under Startup):
+
+| Scheme | New windows |
+|--------|-------------|
+| `spiral` (default) | Alternate side-by-side / top-bottom splits of the newest pane |
+| `alternate` | Alternate V/H based on the total number of splits |
+| `longest_side` | Split the newest pane along its longer edge |
+| `smart_split` | Pick the axis from the focused pane's aspect ratio |
+| `columns` | Add a new full-height column and keep every column the same width |
+
+`columns` is built for ultrawide monitors. Each new pane becomes the rightmost
+column and all columns are resized to equal widths: three panes are 33/33/33,
+a fourth makes them 25/25/25/25, and closing one hands its width back to the
+rest. You can still drag a separator or use the resize keys to make one column
+wider; that adjustment lasts until the next pane is opened or closed, when the
+columns snap back to equal. A forced top/bottom split (`Ctrl+B -`) stacks the
+new pane inside its column instead, and the column widths do not change.
+
+```toml
+[startup]
+tiling_scheme = "columns"
+```
+
 ### Disable Tiling
 
 Press `t` again to disable tiling. Windows remain in their current positions but can be dragged freely.
@@ -311,7 +338,7 @@ To reset all splits to equal proportions:
 Ctrl+B =                 # Equalize all splits
 ```
 
-This sets all split ratios to 50/50 throughout the entire tree, giving all windows equal space based on their position in the tree.
+This sets all split ratios to 50/50 throughout the entire tree, giving all windows equal space based on their position in the tree. Under the `columns` scheme it equalizes the column widths instead, so three columns come out 33/33/33 rather than 50/25/25.
 
 Useful when you've made many resize adjustments and want to start fresh with balanced spacing.
 
@@ -379,7 +406,11 @@ Result:
 
 ### Workflow 2: Wide Monitor Layout
 
-For ultrawide monitors, create a three-column layout.
+For ultrawide monitors, the `columns` scheme does this on its own: with
+`tiling_scheme = "columns"` every `n` opens a new equal-width column, and
+`Ctrl+B -` stacks a pane inside the current column when you want one.
+
+Under the default spiral scheme, create a three-column layout by hand:
 
 ```
 t
@@ -463,13 +494,21 @@ Each workspace maintains a `BSPTree` with nodes of two types:
 
 ### Automatic Scheme
 
-Default scheme: `layout.AutoScheme` set to spiral pattern.
+Default scheme: `layout.AutoScheme` set to spiral pattern; `startup.tiling_scheme` selects another.
 
 When auto-tiling:
 
 1. First window → root leaf
 2. Second window → root becomes vertical split, two leaves
 3. Third+ windows → finds the largest window, splits it (alternating directions)
+
+The `columns` scheme is the exception: instead of splitting a leaf, it wraps the
+root in a new vertical split with the new window as the right child, so the tree
+is a left-leaning chain of columns with any forced top/bottom splits nested inside
+them. After every insert and remove it walks the tree and sets each vertical
+node's ratio to the share of columns under its left child (2/3 over `[[a|b]|c]`,
+1/2 over `[a|b]`), which is what makes N columns each 1/N wide. Horizontal and
+stacked ratios are left untouched.
 
 ### Split Ratio Storage
 
@@ -486,7 +525,7 @@ When you perform operations:
 - **Split**: Replaces leaf node with internal node containing two new leaves
 - **Swap**: Exchanges leaf nodes at two tree positions  
 - **Rotate**: Changes internal node's direction flag
-- **Equalize**: Walks tree, sets all ratios to 0.5
+- **Equalize**: Walks tree, sets all ratios to 0.5 (column-weighted under `columns`)
 - **Resize**: Finds nearest parent split in the resize direction, adjusts ratio
 
 ### Layout Application

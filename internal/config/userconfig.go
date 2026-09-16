@@ -63,13 +63,28 @@ type DebugConfig struct {
 }
 
 // StartupConfig holds settings that only take effect when a session starts.
-// Both default to false so a fresh install behaves exactly as before: the
+// The flags default to false so a fresh install behaves exactly as before: the
 // session comes up empty and floating, and the user opens the first window.
 type StartupConfig struct {
-	OpenDefaultWindow   bool `toml:"open_default_window"`    // Open one terminal window automatically when a session starts with none (default: false)
-	Tiled               bool `toml:"tiled"`                  // Start a new session with tiling enabled instead of floating (default: false)
-	StartInTerminalMode bool `toml:"start_in_terminal_mode"` // Start focused in terminal mode so typing goes straight to the shell, when a window is present (default: false)
+	OpenDefaultWindow   bool   `toml:"open_default_window"`    // Open one terminal window automatically when a session starts with none (default: false)
+	Tiled               bool   `toml:"tiled"`                  // Start a new session with tiling enabled instead of floating (default: false)
+	StartInTerminalMode bool   `toml:"start_in_terminal_mode"` // Start focused in terminal mode so typing goes straight to the shell, when a window is present (default: false)
+	TilingScheme        string `toml:"tiling_scheme"`          // How tiling places new windows: spiral, alternate, longest_side, smart_split, columns (default: unset, which is spiral)
 }
+
+// Tiling schemes. See StartupConfig.TilingScheme; the names are parsed by
+// layout.ParseAutoScheme, which is why they are strings here and not that
+// package's constants (layout imports config, not the other way around).
+const (
+	TilingSchemeSpiral      = "spiral"
+	TilingSchemeAlternate   = "alternate"
+	TilingSchemeLongestSide = "longest_side"
+	TilingSchemeSmartSplit  = "smart_split"
+	TilingSchemeColumns     = "columns"
+)
+
+// TilingSchemes lists the valid values for startup.tiling_scheme.
+var TilingSchemes = []string{TilingSchemeSpiral, TilingSchemeAlternate, TilingSchemeLongestSide, TilingSchemeSmartSplit, TilingSchemeColumns}
 
 // TapeConfig holds settings for per-directory project tapes (.tuios.tape).
 //
@@ -368,6 +383,7 @@ func DefaultConfig() *UserConfig {
 			OpenDefaultWindow:   false,
 			Tiled:               false,
 			StartInTerminalMode: false,
+			TilingScheme:        "", // unset: the app's own default (spiral), and a restored session keeps its scheme
 		},
 		Tape: TapeConfig{
 			Autorun:    TapeAutorunAsk,
@@ -770,6 +786,7 @@ func LoadUserConfig() (*UserConfig, error) {
 	fillMissingAppearance(&cfg, defaultCfg)
 	fillMissingDaemon(&cfg, defaultCfg)
 	fillMissingTape(&cfg, defaultCfg)
+	fillMissingStartup(&cfg, defaultCfg)
 	fillMissingKeybinds(&cfg, defaultCfg)
 
 	// Validate configuration
@@ -1153,6 +1170,16 @@ func ApplyNotificationConfig(cfg *UserConfig) {
 func fillMissingTape(cfg, defaultCfg *UserConfig) {
 	if !slices.Contains(TapeAutorunModes, cfg.Tape.Autorun) {
 		cfg.Tape.Autorun = defaultCfg.Tape.Autorun
+	}
+}
+
+// fillMissingStartup drops an unrecognized tiling scheme back to unset so the
+// app applies its own default; validation reports the value separately as a
+// warning. Unset is deliberately not filled in with a name: an explicit scheme
+// overrides the one a restored session carries, and an unset one does not.
+func fillMissingStartup(cfg, defaultCfg *UserConfig) {
+	if cfg.Startup.TilingScheme != "" && !slices.Contains(TilingSchemes, cfg.Startup.TilingScheme) {
+		cfg.Startup.TilingScheme = defaultCfg.Startup.TilingScheme
 	}
 }
 

@@ -99,6 +99,7 @@ error_sticky = true
 open_default_window = false
 tiled = false
 start_in_terminal_mode = false
+tiling_scheme = "spiral"
 ```
 
 ### Minimal Configuration (Recommended)
@@ -885,6 +886,7 @@ floating, in window-management mode, and you open the first window yourself.
 open_default_window = false
 tiled = false
 start_in_terminal_mode = false
+tiling_scheme = "spiral"
 ```
 
 ### open_default_window
@@ -941,6 +943,30 @@ window is present, the session stays in window-management mode.
 
 **Also settable from:** the in-app settings page (`Ctrl+B` `,`, under Startup).
 The change applies on the next launch.
+
+### tiling_scheme
+
+Chooses where tiling puts each new window. Unlike the other startup options this
+is consulted every time a pane is opened, so it also applies to a session you
+attach to, overriding the scheme that session was saved with.
+
+**Valid values:**
+- `spiral` - Alternate side-by-side and top/bottom splits of the newest pane (default)
+- `alternate` - Alternate the axis on the total number of splits
+- `longest_side` - Split the newest pane along its longer edge
+- `smart_split` - Pick the axis from the focused pane's aspect ratio
+- `columns` - Every new pane is a full-height column, and all columns are kept the same width (ultrawide monitors)
+
+**Default:** unset, which behaves as `spiral`
+
+With `columns`, opening a pane adds a column on the right and resizes all
+columns to equal widths (33/33/33, then 25/25/25/25, and so on); closing one
+redistributes its width the same way. Manual column resizes persist until the
+next pane is opened or closed. `Ctrl+B -` still stacks a pane top/bottom inside
+the current column. See [BSP_TILING.md](BSP_TILING.md#tiling-schemes).
+
+**Also settable from:** the in-app settings page (`Ctrl+B` `,`, under Startup).
+The change takes effect immediately for the next pane.
 
 ### Combining the startup options
 
