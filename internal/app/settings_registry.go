@@ -107,6 +107,7 @@ var settingLabels = map[string]string{
 	"appearance.auto_enter_terminal_on_focus": "Type in a pane when focus moves to it",
 	"startup.tiled":                           "Start tiled",
 	"startup.daemon":                          "Daemon by default",
+	"startup.tiling_scheme":                   "Tiling scheme",
 
 	// The [notifications] rows sit under one tab, where a row called "Duration"
 	// or "Sound" does not say which of the three durations or whose sound.

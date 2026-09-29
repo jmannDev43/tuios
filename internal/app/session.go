@@ -375,6 +375,7 @@ func (m *OS) RestoreFromState(state *session.SessionState) error {
 					DefaultRatio: serialized.DefaultRatio,
 				}
 				tree := layoutSerialized.Deserialize()
+				m.adoptConfiguredScheme(tree)
 				m.WorkspaceTrees[ws] = tree
 				if tree != nil {
 					ids := tree.GetAllWindowIDs()
@@ -786,7 +787,9 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 					AutoScheme:   serialized.AutoScheme,
 					DefaultRatio: serialized.DefaultRatio,
 				}
-				m.WorkspaceTrees[ws] = layoutSerialized.Deserialize()
+				tree := layoutSerialized.Deserialize()
+				m.adoptConfiguredScheme(tree)
+				m.WorkspaceTrees[ws] = tree
 			}
 		}
 	}

@@ -540,6 +540,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("startup.open_default_window"),
 			opt("startup.tiled"),
 			opt("startup.layout"),
+			opt("startup.tiling_scheme"),
 			opt("startup.start_in_terminal_mode"),
 			opt("startup.daemon"),
 		}),

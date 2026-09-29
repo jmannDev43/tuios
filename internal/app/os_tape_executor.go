@@ -940,6 +940,13 @@ func (m *OS) setConfigFromRegistry(path, value string) error {
 	if path == "appearance.motion" {
 		m.Settings.NoAnimationsFlag = false
 	}
+	// Unlike the other startup options the tiling scheme is consulted on every
+	// insert, so it can take effect now on the trees already open.
+	if path == "startup.tiling_scheme" {
+		for _, tree := range m.WorkspaceTrees {
+			m.adoptConfiguredScheme(tree)
+		}
+	}
 
 	// ApplyAppearanceConfig is the one funnel from the config struct to the
 	// settings the render path reads, so going through it means a registry

@@ -130,7 +130,26 @@ type StartupConfig struct {
 	// bare "tuios" whose daemon will not start runs standalone for that one run
 	// and says so, so this never leaves the user without a terminal.
 	Daemon bool `toml:"daemon"`
+	// TilingScheme picks where BSP tiling puts each auto-inserted window:
+	// spiral, alternate, longest_side, smart_split or columns. Unlike Layout it
+	// is consulted on every insert, so it also applies to a session attached
+	// to (default: unset, which is spiral).
+	TilingScheme string `toml:"tiling_scheme"`
 }
+
+// Tiling schemes. See StartupConfig.TilingScheme; the names are parsed by
+// layout.ParseAutoScheme, which is why they are strings here and not that
+// package's constants (layout imports config, not the other way around).
+const (
+	TilingSchemeSpiral      = "spiral"
+	TilingSchemeAlternate   = "alternate"
+	TilingSchemeLongestSide = "longest_side"
+	TilingSchemeSmartSplit  = "smart_split"
+	TilingSchemeColumns     = "columns"
+)
+
+// TilingSchemes lists the valid values for startup.tiling_scheme.
+var TilingSchemes = []string{TilingSchemeSpiral, TilingSchemeAlternate, TilingSchemeLongestSide, TilingSchemeSmartSplit, TilingSchemeColumns}
 
 // TapeConfig holds settings for per-directory project tapes (.tuios.tape).
 //
@@ -731,6 +750,7 @@ func DefaultConfig() *UserConfig {
 			StartInTerminalMode: false,
 			Layout:              LayoutModeBSP,
 			Daemon:              true,
+			TilingScheme:        "", // unset: the app's own default (spiral), and a restored session keeps its scheme
 		},
 		Tape: TapeConfig{
 			Autorun:    TapeAutorunAsk,
@@ -1511,6 +1531,7 @@ func ParseUserConfig(data []byte) (*UserConfig, error) {
 	fillMissingAppearance(&cfg, defaultCfg)
 	fillMissingDaemon(&cfg, defaultCfg)
 	fillMissingTape(&cfg, defaultCfg)
+	fillMissingStartup(&cfg, defaultCfg)
 	fillMissingKeybinds(&cfg, defaultCfg)
 	fillMissingScreenshot(&cfg, defaultCfg)
 	fillMissingScreensaver(&cfg, defaultCfg)
@@ -2128,6 +2149,16 @@ func ApplyNotificationConfig(cfg *UserConfig, s *Settings) {
 func fillMissingTape(cfg, defaultCfg *UserConfig) {
 	if !slices.Contains(TapeAutorunModes, cfg.Tape.Autorun) {
 		cfg.Tape.Autorun = defaultCfg.Tape.Autorun
+	}
+}
+
+// fillMissingStartup drops an unrecognized tiling scheme back to unset so the
+// app applies its own default; validation reports the value separately as a
+// warning. Unset is deliberately not filled in with a name: an explicit scheme
+// overrides the one a restored session carries, and an unset one does not.
+func fillMissingStartup(cfg, defaultCfg *UserConfig) {
+	if cfg.Startup.TilingScheme != "" && !slices.Contains(TilingSchemes, cfg.Startup.TilingScheme) {
+		cfg.Startup.TilingScheme = defaultCfg.Startup.TilingScheme
 	}
 }
 

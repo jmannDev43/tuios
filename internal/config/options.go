@@ -754,6 +754,11 @@ var optionSpecs = []Option{
 		Accepted:    LayoutModes, Default: LayoutModeBSP,
 	},
 	{
+		Path: "startup.tiling_scheme", Type: OptionString, Section: "startup",
+		Description: "Where BSP tiling puts each new pane; columns keeps equal-width full-height columns (ultrawide). Applies to running sessions too",
+		Accepted:    TilingSchemes, Default: "",
+	},
+	{
 		Path: "startup.daemon", Type: OptionBool, Section: "startup",
 		Description: "Make a bare \"tuios\" attach to a daemon-backed session instead of running standalone. TUIOS_NO_DAEMON=1 or --standalone overrides it",
 		Default:     "true",
